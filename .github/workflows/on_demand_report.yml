@@ -1,0 +1,99 @@
+name: On-Demand Channel Report
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Chế độ báo cáo (full | yt | tt | stats)"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - full
+          - yt
+          - tt
+          - stats
+      channel:
+        description: "Slug kênh cụ thể (để trống = chạy cả 3 kênh: tram_an, me_phim, chien_than_beta)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  on-demand-report:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install python-dotenv requests google-genai google-api-python-client google-auth google-auth-oauthlib tzdata
+
+      - name: Restore SQLite history cache
+        uses: actions/cache@v4
+        with:
+          path: data/history.db
+          key: channel-reporter-db-${{ github.run_id }}
+          restore-keys: |
+            channel-reporter-db-
+
+      - name: Materialize YouTube & TikTok OAuth tokens from GitHub Secrets
+        env:
+          TOKEN_TRAM_AN: ${{ secrets.TOKEN_TRAM_AN }}
+          TOKEN_ME_PHIM: ${{ secrets.TOKEN_ME_PHIM }}
+          TOKEN_CHIEN_THAN_BETA: ${{ secrets.TOKEN_CHIEN_THAN_BETA }}
+          TIKTOK_TOKEN_TRAM_AN: ${{ secrets.TIKTOK_TOKEN_TRAM_AN }}
+          TIKTOK_TOKEN_ME_PHIM: ${{ secrets.TIKTOK_TOKEN_ME_PHIM }}
+          TIKTOK_TOKEN_CHIEN_THAN_BETA: ${{ secrets.TIKTOK_TOKEN_CHIEN_THAN_BETA }}
+        run: |
+          mkdir -p tokens
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          mapping = {
+              "TOKEN_TRAM_AN": "tokens/token_tram_an.json",
+              "TOKEN_ME_PHIM": "tokens/token_me_phim.json",
+              "TOKEN_CHIEN_THAN_BETA": "tokens/token_chien_than_beta.json",
+              "TIKTOK_TOKEN_TRAM_AN": "tokens/tiktok_token_tram_an.json",
+              "TIKTOK_TOKEN_ME_PHIM": "tokens/tiktok_token_me_phim.json",
+              "TIKTOK_TOKEN_CHIEN_THAN_BETA": "tokens/tiktok_token_chien_than_beta.json",
+          }
+          for env_name, dest in mapping.items():
+              val = (os.getenv(env_name) or "").strip()
+              if val:
+                  Path(dest).write_text(val, encoding="utf-8")
+                  print(f"Loaded {dest} from secret {env_name}")
+              else:
+                  print(f"Secret {env_name} is empty; skipping {dest}")
+          PY
+
+      - name: Run on-demand report
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          REPORT_TIMEZONE: Asia/Ho_Chi_Minh
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ -n "$INPUT_CHANNEL" ]; then
+            python main.py --mode "$INPUT_MODE" --channel "$INPUT_CHANNEL"
+          else
+            python main.py --mode "$INPUT_MODE"
+          fi

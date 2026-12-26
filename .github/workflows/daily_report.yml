@@ -1,0 +1,81 @@
+name: Daily Channel Report (20:00 VN)
+
+on:
+  schedule:
+    # 13:00 UTC = 20:00 giờ Việt Nam (UTC+7)
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+# Chỉ đọc repo — tuyệt đối không commit/push ngược để tránh vòng lặp với máy local
+permissions:
+  contents: read
+
+jobs:
+  daily-report:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies (Cloud Report)
+        run: |
+          python -m pip install --upgrade pip
+          pip install python-dotenv requests google-genai google-api-python-client google-auth google-auth-oauthlib tzdata
+
+      - name: Restore SQLite history cache (24h & 7d comparison)
+        uses: actions/cache@v4
+        with:
+          path: data/history.db
+          key: channel-reporter-db-${{ github.run_id }}
+          restore-keys: |
+            channel-reporter-db-
+
+      - name: Materialize YouTube & TikTok OAuth tokens from GitHub Secrets
+        env:
+          TOKEN_TRAM_AN: ${{ secrets.TOKEN_TRAM_AN }}
+          TOKEN_ME_PHIM: ${{ secrets.TOKEN_ME_PHIM }}
+          TOKEN_CHIEN_THAN_BETA: ${{ secrets.TOKEN_CHIEN_THAN_BETA }}
+          TIKTOK_TOKEN_TRAM_AN: ${{ secrets.TIKTOK_TOKEN_TRAM_AN }}
+          TIKTOK_TOKEN_ME_PHIM: ${{ secrets.TIKTOK_TOKEN_ME_PHIM }}
+          TIKTOK_TOKEN_CHIEN_THAN_BETA: ${{ secrets.TIKTOK_TOKEN_CHIEN_THAN_BETA }}
+        run: |
+          mkdir -p tokens
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          mapping = {
+              "TOKEN_TRAM_AN": "tokens/token_tram_an.json",
+              "TOKEN_ME_PHIM": "tokens/token_me_phim.json",
+              "TOKEN_CHIEN_THAN_BETA": "tokens/token_chien_than_beta.json",
+              "TIKTOK_TOKEN_TRAM_AN": "tokens/tiktok_token_tram_an.json",
+              "TIKTOK_TOKEN_ME_PHIM": "tokens/tiktok_token_me_phim.json",
+              "TIKTOK_TOKEN_CHIEN_THAN_BETA": "tokens/tiktok_token_chien_than_beta.json",
+          }
+          for env_name, dest in mapping.items():
+              val = (os.getenv(env_name) or "").strip()
+              if val:
+                  Path(dest).write_text(val, encoding="utf-8")
+                  print(f"Loaded {dest} from secret {env_name}")
+              else:
+                  print(f"Secret {env_name} is empty; skipping {dest}")
+          PY
+
+      - name: Run daily report pipeline
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          REPORT_TIMEZONE: Asia/Ho_Chi_Minh
+        run: |
+          python main.py

@@ -1,0 +1,41 @@
+{
+  "channels": [
+    {
+      "slug": "tram_an",
+      "name": "Trạm Ăn",
+      "niche": "Food Review",
+      "aliases": ["tram_an", "tram-an", "traman", "trạm ăn", "tram.an404"],
+      "youtube_url": "https://www.youtube.com/@Tr%E1%BA%A1m%C4%82n-c1g",
+      "tiktok_url": "https://www.tiktok.com/@tram.an404?lang=en",
+      "youtube_token_path": "tokens/token_tram_an.json",
+      "tiktok_token_path": "tokens/tiktok_token_tram_an.json",
+      "tiktok_csv_dir": "inbox_stats/tiktok/tram_an",
+      "enabled": true
+    },
+    {
+      "slug": "me_phim",
+      "name": "Mê Phim",
+      "niche": "AI Short Films",
+      "aliases": ["me_phim", "me-phim", "mephim", "mê phim", "me.phim1912"],
+      "youtube_url": "https://www.youtube.com/channel/UCGAWjZX-uTeXvEyo1BNb4Ow",
+      "youtube_channel_id": "UCGAWjZX-uTeXvEyo1BNb4Ow",
+      "tiktok_url": "https://www.tiktok.com/@me.phim1912?lang=en",
+      "youtube_token_path": "tokens/token_me_phim.json",
+      "tiktok_token_path": "tokens/tiktok_token_me_phim.json",
+      "tiktok_csv_dir": "inbox_stats/tiktok/me_phim",
+      "enabled": true
+    },
+    {
+      "slug": "chien_than_beta",
+      "name": "Chiến Thần Beta",
+      "niche": "Gaming / FPS - Delta Force",
+      "aliases": ["chien_than_beta", "chien-than-beta", "chienthanbeta", "chiến thần beta", "delta_force", "chien.than.beta.df"],
+      "youtube_url": "https://www.youtube.com/@ChienThanBeta-DF",
+      "tiktok_url": "https://www.tiktok.com/@chien.than.beta.df?lang=en",
+      "youtube_token_path": "tokens/token_chien_than_beta.json",
+      "tiktok_token_path": "tokens/tiktok_token_chien_than_beta.json",
+      "tiktok_csv_dir": "inbox_stats/tiktok/chien_than_beta",
+      "enabled": true
+    }
+  ]
+}

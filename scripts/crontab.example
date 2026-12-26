@@ -1,0 +1,8 @@
+# Chạy lúc 20:00 hằng ngày (đảm bảo TZ máy chủ là Asia/Ho_Chi_Minh hoặc thêm CRON_TZ)
+# Cách cài đặt:
+#   chmod +x /duong/dan/toi/channel_reporter/scripts/run_daily.sh
+#   crontab -e
+# rồi dán 2 dòng dưới đây (sửa lại đường dẫn thực tế):
+
+CRON_TZ=Asia/Ho_Chi_Minh
+0 20 * * * /bin/bash /path/to/channel_reporter/scripts/run_daily.sh
