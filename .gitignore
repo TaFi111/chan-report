@@ -2,9 +2,14 @@
 .venv/
 __pycache__/
 *.pyc
-config/client_secret.json
+config/client_secret*.json
+client_secret*.json
+token*.json
 tokens/
 *tiktok_profile*/
+*cookie*
+ref.wav
+test_*.wav
 data/*.db
 data/*.db-journal
 data/tiktok_rate_limit_state.json

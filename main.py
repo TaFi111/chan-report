@@ -82,6 +82,28 @@ def fetch_tiktok_with_csv_fallback(channel: ChannelConfig, settings: AppSettings
             "reason": f"Auth OK ({acc}) — chưa có stats API",
         }
 
+    # Explicit TikTok slot (e.g. thich_su_viet_tiktok): preserve not_connected / pending_auth with null metrics
+    if channel.tiktok_slot or channel.tiktok_status in {"not_connected", "pending_auth"}:
+        slot_status = channel.tiktok_status or "not_connected"
+        handle = channel.tiktok_handle or channel.slug
+        return {
+            "status": slot_status,
+            "platform": "tiktok",
+            "slot": channel.tiktok_slot or f"{channel.slug}_tiktok",
+            "display_name": channel.tiktok_display_name or channel.name,
+            "handle": handle,
+            "caption_suffix": channel.tiktok_caption_suffix,
+            "metrics": {
+                "views": None,
+                "likes": None,
+                "comments": None,
+                "shares": None,
+                "subscribers": None,
+                "avg_retention_pct": None,
+            },
+            "reason": f"{slot_status} (@{handle} — chưa kết nối API/token)",
+        }
+
     return {
         "status": "skipped",
         "platform": "tiktok",
@@ -212,6 +234,17 @@ def format_raw_stats_message(payload: dict[str, Any], mode: ReportMode = "stats"
                     f"    24h: <code>{_fmt_delta_short(g.get('delta_24h'))}</code> | "
                     f"7d: <code>{_fmt_delta_short(g.get('delta_7d'))}</code>"
                 )
+                fb = m.get("format_breakdown")
+                if isinstance(fb, dict):
+                    lf = fb.get("long_form") or {}
+                    sh = fb.get("shorts") or {}
+                    if (lf.get("video_count", 0) or 0) > 0 or (sh.get("video_count", 0) or 0) > 0:
+                        lines.append(
+                            f"    16:9 Long-form: <code>{int(lf.get('video_count', 0))}</code> video "
+                            f"(<code>{_fmt_num(lf.get('views'))}</code> views) | "
+                            f"9:16 Shorts: <code>{int(sh.get('video_count', 0))}</code> video "
+                            f"(<code>{_fmt_num(sh.get('views'))}</code> views)"
+                        )
                 if m.get("top_video_title"):
                     lines.append(
                         f"    Top: <i>{html.escape(str(m['top_video_title'])[:70])}</i> "
@@ -247,6 +280,11 @@ def format_raw_stats_message(payload: dict[str, Any], mode: ReportMode = "stats"
             elif tt.get("auth_ok"):
                 acc = html.escape(str(tt.get("account_name") or ch["name"]))
                 lines.append(f"  - <b>TikTok</b>: Auth OK (<i>{acc}</i>) — chưa có stats API")
+            elif tt.get("status") in {"not_connected", "pending_auth"}:
+                handle = html.escape(str(tt.get("handle") or ""))
+                slot_st = html.escape(str(tt.get("status")))
+                handle_str = f" (<code>@{handle}</code>)" if handle else ""
+                lines.append(f"  - <b>TikTok{handle_str}</b>: <i>{slot_st} (chưa kết nối — số liệu: null)</i>")
             elif mode == "tt":
                 lines.append("  - <b>TikTok</b>: <i>Chưa có stats từ TikTok API</i>")
         lines.append("")

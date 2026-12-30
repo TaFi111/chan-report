@@ -36,6 +36,37 @@
       "tiktok_token_path": "tokens/tiktok_token_chien_than_beta.json",
       "tiktok_csv_dir": "inbox_stats/tiktok/chien_than_beta",
       "enabled": true
+    },
+    {
+      "slug": "thich_su_viet",
+      "name": "Thích Sử Việt",
+      "niche": "History / Lịch Sử Việt Nam",
+      "aliases": ["thich_su_viet", "thich-su-viet", "thichsuviet", "thích sử việt", "thichsuvietofficial"],
+      "youtube_handle": "@ThíchSửViệt-Official",
+      "youtube_url": "https://www.youtube.com/@Th%C3%ADchS%E1%BB%ADVi%E1%BB%87t-Official",
+      "youtube_title_suffix": " | Thích Sử Việt",
+      "youtube_token_path": "tokens/token_thich_su_viet.json",
+      "split_youtube_formats": true,
+      "tiktok_slot": "thich_su_viet_tiktok",
+      "tiktok_display_name": "Thích Sử Việt",
+      "tiktok_handle": "thichsuvietofficial",
+      "tiktok_url": "https://www.tiktok.com/@thichsuvietofficial",
+      "tiktok_caption_suffix": "",
+      "tiktok_status": "pending_auth",
+      "tiktok_token_path": "tokens/tiktok_token_thich_su_viet.json",
+      "tiktok_csv_dir": "inbox_stats/tiktok/thich_su_viet",
+      "enabled": true
+    }
+  ],
+  "tiktok_slots": [
+    {
+      "slug": "thich_su_viet_tiktok",
+      "channel_slug": "thich_su_viet",
+      "display_name": "Thích Sử Việt",
+      "handle": "thichsuvietofficial",
+      "caption_suffix": "",
+      "status": "pending_auth",
+      "token_path": "tokens/tiktok_token_thich_su_viet.json"
     }
   ]
 }

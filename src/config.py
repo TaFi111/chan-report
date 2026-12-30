@@ -43,7 +43,15 @@ class ChannelConfig:
     aliases: list[str] = field(default_factory=list)
     youtube_url: str = ""
     youtube_channel_id: str = ""
+    youtube_handle: str = ""
+    youtube_title_suffix: str = ""
+    split_youtube_formats: bool = False
     tiktok_url: str = ""
+    tiktok_slot: str = ""
+    tiktok_display_name: str = ""
+    tiktok_handle: str = ""
+    tiktok_caption_suffix: str = ""
+    tiktok_status: str = ""
     youtube_token_path: Path = field(default_factory=Path)
     tiktok_token_path: Path = field(default_factory=Path)
     tiktok_csv_dir: Path = field(default_factory=Path)
@@ -125,7 +133,15 @@ def load_channels(config_path: Path | None = None) -> list[ChannelConfig]:
                 aliases=aliases,
                 youtube_url=str(item.get("youtube_url", "")).strip(),
                 youtube_channel_id=str(item.get("youtube_channel_id", "")).strip(),
+                youtube_handle=str(item.get("youtube_handle", "")).strip(),
+                youtube_title_suffix=str(item.get("youtube_title_suffix", "")),
+                split_youtube_formats=bool(item.get("split_youtube_formats", False)),
                 tiktok_url=str(item.get("tiktok_url", "")).strip(),
+                tiktok_slot=str(item.get("tiktok_slot", "")).strip(),
+                tiktok_display_name=str(item.get("tiktok_display_name", "")).strip(),
+                tiktok_handle=str(item.get("tiktok_handle", "")).strip(),
+                tiktok_caption_suffix=str(item.get("tiktok_caption_suffix", "")),
+                tiktok_status=str(item.get("tiktok_status", "")).strip(),
                 youtube_token_path=resolve_path(item.get("youtube_token_path", f"tokens/token_{slug}.json")),
                 tiktok_token_path=resolve_path(item.get("tiktok_token_path", f"tokens/tiktok_token_{slug}.json")),
                 tiktok_csv_dir=resolve_path(item.get("tiktok_csv_dir", f"inbox_stats/tiktok/{slug}")),

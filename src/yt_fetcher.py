@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,67 @@ YOUTUBE_SCOPES = [
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
+
+_ISO_DURATION_RE = re.compile(
+    r"^P(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?$"
+)
+
+
+def parse_iso8601_duration_sec(duration_str: str | None) -> int | None:
+    """Parse YouTube ISO-8601 duration (e.g. 'PT45S', 'PT3M12S') into total seconds."""
+    if not duration_str:
+        return None
+    m = _ISO_DURATION_RE.match(duration_str.strip().upper())
+    if not m:
+        return None
+    days = int(m.group("days") or 0)
+    hours = int(m.group("hours") or 0)
+    minutes = int(m.group("minutes") or 0)
+    seconds = int(m.group("seconds") or 0)
+    return days * 86400 + hours * 3600 + minutes * 60 + seconds
+
+
+def classify_youtube_format(
+    duration_sec: int | None,
+    title: str = "",
+    description: str = "",
+    tags: list[str] | None = None,
+) -> str:
+    """Classify a YouTube video as 'shorts' (9:16) or 'long_form' (16:9)."""
+    text_blob = f"{title} {description} {' '.join(tags or [])}".lower()
+    has_shorts_tag = "#shorts" in text_blob or "#short" in text_blob
+    if duration_sec is not None:
+        if duration_sec <= 60:
+            return "shorts"
+        if duration_sec <= 180 and has_shorts_tag:
+            return "shorts"
+        return "long_form"
+    return "shorts" if has_shorts_tag else "long_form"
+
+
+def build_youtube_format_breakdown(videos: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Aggregate YouTube video metrics separated into long_form (16:9) and shorts (9:16)."""
+    buckets: dict[str, list[dict[str, Any]]] = {"long_form": [], "shorts": []}
+    for v in videos:
+        fmt = v.get("format") or classify_youtube_format(
+            v.get("duration_sec"),
+            title=str(v.get("title") or ""),
+        )
+        buckets["shorts" if fmt == "shorts" else "long_form"].append(v)
+
+    result: dict[str, dict[str, Any]] = {}
+    for key, aspect in (("long_form", "16:9"), ("shorts", "9:16")):
+        items = buckets[key]
+        rets = [float(x["avg_retention_pct"]) for x in items if x.get("avg_retention_pct") is not None]
+        result[key] = {
+            "aspect_ratio": aspect,
+            "video_count": len(items),
+            "views": sum(int(x.get("views", 0) or 0) for x in items),
+            "likes": sum(int(x.get("likes", 0) or 0) for x in items),
+            "comments": sum(int(x.get("comments", 0) or 0) for x in items),
+            "avg_retention_pct": round(sum(rets) / len(rets), 2) if rets else None,
+        }
+    return result
 
 
 def _load_and_refresh_credentials(token_path: Path):
@@ -71,11 +133,17 @@ def fetch_youtube_channel_stats(
         yt_data = build("youtube", "v3", credentials=creds, cache_discovery=False)
         yt_analytics = build("youtubeAnalytics", "v2", credentials=creds, cache_discovery=False)
 
-        # 1. Channel overview
-        ch_resp = yt_data.channels().list(
-            part="snippet,statistics,contentDetails",
-            mine=True,
-        ).execute()
+        # 1. Channel overview (supports both dedicated token via mine=True and shared token via youtube_channel_id)
+        if channel.youtube_channel_id:
+            ch_resp = yt_data.channels().list(
+                part="snippet,statistics,contentDetails",
+                id=channel.youtube_channel_id,
+            ).execute()
+        else:
+            ch_resp = yt_data.channels().list(
+                part="snippet,statistics,contentDetails",
+                mine=True,
+            ).execute()
         items = ch_resp.get("items", [])
         if not items:
             return {
@@ -109,17 +177,28 @@ def fetch_youtube_channel_stats(
         videos_by_id: dict[str, dict[str, Any]] = {}
         if video_ids:
             vid_resp = yt_data.videos().list(
-                part="snippet,statistics",
+                part="snippet,statistics,contentDetails",
                 id=",".join(video_ids),
             ).execute()
             for v in vid_resp.get("items", []):
                 vid = v["id"]
                 st = v.get("statistics", {})
                 sn = v.get("snippet", {})
+                cd = v.get("contentDetails", {})
+                dur_sec = parse_iso8601_duration_sec(cd.get("duration"))
+                v_title = sn.get("title", "Untitled")
+                v_format = classify_youtube_format(
+                    dur_sec,
+                    title=v_title,
+                    description=sn.get("description", ""),
+                    tags=sn.get("tags") or [],
+                )
                 videos_by_id[vid] = {
                     "video_id": vid,
-                    "title": sn.get("title", "Untitled"),
+                    "title": v_title,
                     "published_at": sn.get("publishedAt"),
+                    "duration_sec": dur_sec,
+                    "format": v_format,
                     "views": int(st.get("viewCount", 0) or 0),
                     "likes": int(st.get("likeCount", 0) or 0),
                     "comments": int(st.get("commentCount", 0) or 0),
@@ -205,6 +284,7 @@ def fetch_youtube_channel_stats(
         # YouTube Data API channels.statistics.viewCount often lags behind individual video views
         # (can stay 0 on new/Shorts channels even when videos already have views).
         effective_total_views = max(channel_views_raw, recent_videos_views)
+        format_breakdown = build_youtube_format_breakdown(videos)
 
         metrics = {
             "channel_title": ch_item.get("snippet", {}).get("title", channel.name),
@@ -213,6 +293,7 @@ def fetch_youtube_channel_stats(
             "channel_views_total": channel_views_raw,
             "recent_videos_views": recent_videos_views,
             "views_estimated_from_videos": channel_views_raw < recent_videos_views,
+            "format_breakdown": format_breakdown,
             "subscribers": int(ch_stats.get("subscriberCount", 0) or 0),
             "video_count": int(ch_stats.get("videoCount", 0) or 0),
             "likes": total_likes_recent,

@@ -600,6 +600,127 @@ class ChannelReporterSmokeTests(unittest.TestCase):
         self.assertNotIn("CSV", fallback_msg)
         self.assertIn("Auth OK (Mê Phim Official)", fallback_msg)
 
+    def test_thich_su_viet_config_yt_format_split_and_tiktok_pending_slot(self) -> None:
+        from main import fetch_tiktok_with_csv_fallback, format_raw_stats_message
+        from src.config import load_channels
+        from src.yt_fetcher import (
+            build_youtube_format_breakdown,
+            classify_youtube_format,
+            parse_iso8601_duration_sec,
+        )
+
+        # 1. Verify channels.json preserves 3 old channels + adds thich_su_viet cleanly
+        channels = load_channels()
+        by_slug = {c.slug: c for c in channels}
+        for slug in ("tram_an", "me_phim", "chien_than_beta", "thich_su_viet"):
+            self.assertIn(slug, by_slug)
+
+        tsv = by_slug["thich_su_viet"]
+        self.assertEqual(tsv.name, "Thích Sử Việt")
+        self.assertEqual(tsv.youtube_handle, "@ThíchSửViệt-Official")
+        self.assertEqual(tsv.youtube_title_suffix, " | Thích Sử Việt")
+        self.assertEqual(tsv.tiktok_slot, "thich_su_viet_tiktok")
+        self.assertEqual(tsv.tiktok_display_name, "Thích Sử Việt")
+        self.assertEqual(tsv.tiktok_handle, "thichsuvietofficial")
+        self.assertEqual(tsv.tiktok_caption_suffix, "")
+        self.assertEqual(tsv.tiktok_status, "pending_auth")
+        self.assertEqual(tsv.youtube_token_path.name, "token_thich_su_viet.json")
+        self.assertNotEqual(tsv.youtube_token_path, by_slug["tram_an"].youtube_token_path)
+
+        # 2. Verify ISO-8601 duration parsing & 16:9 long_form vs 9:16 shorts split
+        self.assertEqual(parse_iso8601_duration_sec("PT45S"), 45)
+        self.assertEqual(parse_iso8601_duration_sec("PT8M15S"), 495)
+        self.assertEqual(classify_youtube_format(45, title="Trận Bạch Đằng #shorts"), "shorts")
+        self.assertEqual(classify_youtube_format(495, title="Trận Bạch Đằng | Thích Sử Việt"), "long_form")
+
+        breakdown = build_youtube_format_breakdown(
+            [
+                {"video_id": "lf1", "title": "Bạch Đằng 938 | Thích Sử Việt", "duration_sec": 495, "views": 1200, "likes": 80, "comments": 10, "avg_retention_pct": 48.0},
+                {"video_id": "sh1", "title": "Bí ẩn Ngô Quyền #shorts", "duration_sec": 45, "views": 3400, "likes": 210, "comments": 15, "avg_retention_pct": 72.5},
+            ]
+        )
+        self.assertEqual(breakdown["long_form"]["aspect_ratio"], "16:9")
+        self.assertEqual(breakdown["long_form"]["video_count"], 1)
+        self.assertEqual(breakdown["long_form"]["views"], 1200)
+        self.assertEqual(breakdown["shorts"]["aspect_ratio"], "9:16")
+        self.assertEqual(breakdown["shorts"]["video_count"], 1)
+        self.assertEqual(breakdown["shorts"]["views"], 3400)
+
+        # 3. Verify TikTok slot returns pending_auth with explicit None (null) metrics (no fake stats)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            tsv_isolated = ChannelConfig(
+                slug="thich_su_viet",
+                name="Thích Sử Việt",
+                niche="History / Lịch Sử Việt Nam",
+                youtube_handle="@ThíchSửViệt-Official",
+                youtube_title_suffix=" | Thích Sử Việt",
+                split_youtube_formats=True,
+                tiktok_slot="thich_su_viet_tiktok",
+                tiktok_display_name="Thích Sử Việt",
+                tiktok_handle="thichsuvietofficial",
+                tiktok_caption_suffix="",
+                tiktok_status="pending_auth",
+                youtube_token_path=tmp_path / "token_thich_su_viet.json",
+                tiktok_token_path=tmp_path / "tiktok_token_thich_su_viet.json",
+                tiktok_csv_dir=tmp_path / "inbox_tsv",
+            )
+            dummy_settings = AppSettings(
+                gemini_api_key="",
+                gemini_model="gemini-3.5-flash-lite",
+                tg_bot_token="",
+                tg_chat_id="",
+                tiktok_client_key="",
+                tiktok_client_secret="",
+                tiktok_redirect_uri="http://localhost:8765/callback",
+                db_path=tmp_path / "history.db",
+                tokens_dir=tmp_path,
+                yt_client_secret_path=tmp_path / "client_secret.json",
+                timezone="Asia/Ho_Chi_Minh",
+            )
+            tt_slot_res = fetch_tiktok_with_csv_fallback(tsv_isolated, dummy_settings)
+            self.assertEqual(tt_slot_res["status"], "pending_auth")
+            self.assertEqual(tt_slot_res["slot"], "thich_su_viet_tiktok")
+            self.assertEqual(tt_slot_res["handle"], "thichsuvietofficial")
+            self.assertEqual(tt_slot_res["caption_suffix"], "")
+            self.assertIsNone(tt_slot_res["metrics"]["views"])
+            self.assertIsNone(tt_slot_res["metrics"]["subscribers"])
+
+            payload = {
+                "date": "2026-12-30",
+                "channels": [
+                    {
+                        "slug": "thich_su_viet",
+                        "name": "Thích Sử Việt",
+                        "niche": "History / Lịch Sử Việt Nam",
+                        "youtube": {
+                            "status": "ok",
+                            "metrics": {
+                                "views": 4600,
+                                "channel_views_total": 4600,
+                                "recent_videos_views": 4600,
+                                "subscribers": 150,
+                                "format_breakdown": breakdown,
+                            },
+                            "videos": [],
+                            "growth": {"delta_24h": None, "delta_7d": None},
+                        },
+                        "tiktok": tt_slot_res,
+                    }
+                ],
+            }
+            rendered_stats = format_raw_stats_message(payload, mode="stats")
+            self.assertIn("16:9 Long-form: <code>1</code> video (<code>1,200</code> views)", rendered_stats)
+            self.assertIn("9:16 Shorts: <code>1</code> video (<code>3,400</code> views)", rendered_stats)
+            self.assertIn("@thichsuvietofficial", rendered_stats)
+            self.assertIn("pending_auth", rendered_stats)
+            self.assertIn("null", rendered_stats)
+
+            rendered_fb = build_fallback_report(payload)
+            self.assertIn("Thích Sử Việt", rendered_fb)
+            self.assertIn("@thichsuvietofficial", rendered_fb)
+            self.assertIn("pending_auth", rendered_fb)
+
 
 if __name__ == "__main__":
     unittest.main()

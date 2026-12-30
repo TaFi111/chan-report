@@ -13,20 +13,22 @@ logger = logging.getLogger(__name__)
 MAX_REPORT_CHARS = 3500
 ALLOWED_TAGS = {"b", "i", "code", "u", "s"}
 
-SYSTEM_PROMPT = """Bạn là chuyên gia phân tích tăng trưởng YouTube & TikTok cho hệ thống 3 kênh:
+SYSTEM_PROMPT = """Bạn là chuyên gia phân tích tăng trưởng YouTube & TikTok cho hệ thống các kênh:
 - Trạm Ăn (Food Review)
 - Mê Phim (AI Short Films)
 - Chiến Thần Beta (Gaming / FPS - Delta Force)
+- Thích Sử Việt (History / Lịch Sử Việt Nam — có tách Long-form 16:9 và Shorts 9:16 nếu có dữ liệu)
 
 Nhiệm vụ: Viết báo cáo tổng hợp hằng ngày bằng tiếng Việt, ngắn gọn, đi thẳng vào số liệu và hành động, TỔNG ĐỘ DÀI BẮT BUỘC DƯỚI 3200 KÝ TỰ.
 
 Quy tắc định dạng Telegram HTML:
 - Chỉ dùng các thẻ HTML hợp lệ của Telegram: <b>, <i>, <code>. KHÔNG dùng Markdown (** hoặc ## hoặc ```).
 - Escape các ký tự đặc biệt nếu cần (&amp;, &lt;, &gt;).
+- KHÔNG bao giờ bịa số liệu cho kênh/slot có trạng thái <code>pending_auth</code> hoặc <code>not_connected</code> (giá trị <code>null</code>).
 - Bắt buộc có đúng 4 mục rõ ràng:
-  1. <b>📊 Tổng quan 3 kênh (24h &amp; 7d)</b>: tập trung vào dữ liệu YouTube (view, sub/tương tác, tăng trưởng 24h &amp; 7d); nếu TikTok có số liệu API/CSV thì ghi kèm <code>TikTok (cập nhật gần nhất: DD/MM/YYYY HH:MM)</code>, nếu TikTok chỉ có <code>auth_only</code> hoặc <code>no_stats</code> thì bỏ qua gọn hoặc chỉ ghi 1 cụm ngắn, KHÔNG nhắc hay cảnh báo thiếu file CSV TikTok.
+  1. <b>📊 Tổng quan các kênh (24h &amp; 7d)</b>: tập trung vào dữ liệu YouTube (view, sub/tương tác, tăng trưởng 24h &amp; 7d, tách Long-form 16:9 vs Shorts 9:16 nếu có <code>format_breakdown</code>); nếu TikTok có số liệu API/CSV thì ghi kèm <code>TikTok (cập nhật gần nhất: DD/MM/YYYY HH:MM)</code>, nếu TikTok ở trạng thái <code>pending_auth</code> / <code>not_connected</code> / <code>auth_only</code> / <code>no_stats</code> thì chỉ ghi 1 cụm ngắn hoặc bỏ qua gọn, KHÔNG nhắc hay cảnh báo thiếu file CSV TikTok.
   2. <b>🚀 Kênh kéo view tốt nhất</b>: chỉ rõ kênh, nền tảng, video dẫn đầu và lý do ngắn gọn.
-  3. <b>⚠️ Video giữ chân kém nhất &amp; cảnh báo drop-off</b>: nêu video retention thấp nhất, mức retention (%) nếu có, và cảnh báo drop-off cụ thể theo ngách (Food / AI Short / FPS).
+  3. <b>⚠️ Video giữ chân kém nhất &amp; cảnh báo drop-off</b>: nêu video retention thấp nhất, mức retention (%) nếu có, và cảnh báo drop-off cụ thể theo ngách (Food / AI Short / FPS / Lịch sử).
   4. <b>🎯 3 việc cần sửa cho ngày mai</b>: đúng 3 gạch đầu dòng hành động cụ thể về nội dung/SEO/hook gắn với tên kênh (KHÔNG nhắc cập nhật CSV TikTok).
 """
 
@@ -99,6 +101,10 @@ def build_fallback_report(report_payload: dict[str, Any], note: str | None = Non
                     if pdata.get("auth_ok"):
                         acc = html.escape(str(pdata.get("account_name") or ch["name"]))
                         lines.append(f"  - TT: <i>Auth OK ({acc}) — chưa có stats API</i>")
+                    elif status in {"not_connected", "pending_auth"}:
+                        handle = html.escape(str(pdata.get("handle") or ""))
+                        h_str = f" (@{handle})" if handle else ""
+                        lines.append(f"  - TT{h_str}: <i>{html.escape(str(status))} (null)</i>")
                     # Silently omit TikTok when no stats to keep Telegram report clean
                     continue
                 reason = html.escape(str(pdata.get("reason", "chưa có dữ liệu")))
@@ -194,6 +200,13 @@ def generate_daily_report(
                         entry[plat] = {
                             "status": "auth_only",
                             "account_name": pdata.get("account_name"),
+                        }
+                    elif pdata.get("status") in {"not_connected", "pending_auth"}:
+                        entry[plat] = {
+                            "status": pdata.get("status"),
+                            "slot": pdata.get("slot"),
+                            "handle": pdata.get("handle"),
+                            "metrics": pdata.get("metrics"),
                         }
                     else:
                         entry[plat] = {"status": "no_stats"}

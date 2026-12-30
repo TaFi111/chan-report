@@ -54,9 +54,11 @@ jobs:
           TOKEN_TRAM_AN: ${{ secrets.TOKEN_TRAM_AN }}
           TOKEN_ME_PHIM: ${{ secrets.TOKEN_ME_PHIM }}
           TOKEN_CHIEN_THAN_BETA: ${{ secrets.TOKEN_CHIEN_THAN_BETA }}
+          TOKEN_THICH_SU_VIET: ${{ secrets.TOKEN_THICH_SU_VIET }}
           TIKTOK_TOKEN_TRAM_AN: ${{ secrets.TIKTOK_TOKEN_TRAM_AN }}
           TIKTOK_TOKEN_ME_PHIM: ${{ secrets.TIKTOK_TOKEN_ME_PHIM }}
           TIKTOK_TOKEN_CHIEN_THAN_BETA: ${{ secrets.TIKTOK_TOKEN_CHIEN_THAN_BETA }}
+          TIKTOK_TOKEN_THICH_SU_VIET: ${{ secrets.TIKTOK_TOKEN_THICH_SU_VIET }}
         run: |
           mkdir -p tokens
           python - <<'PY'
@@ -67,9 +69,11 @@ jobs:
               "TOKEN_TRAM_AN": "tokens/token_tram_an.json",
               "TOKEN_ME_PHIM": "tokens/token_me_phim.json",
               "TOKEN_CHIEN_THAN_BETA": "tokens/token_chien_than_beta.json",
+              "TOKEN_THICH_SU_VIET": "tokens/token_thich_su_viet.json",
               "TIKTOK_TOKEN_TRAM_AN": "tokens/tiktok_token_tram_an.json",
               "TIKTOK_TOKEN_ME_PHIM": "tokens/tiktok_token_me_phim.json",
               "TIKTOK_TOKEN_CHIEN_THAN_BETA": "tokens/tiktok_token_chien_than_beta.json",
+              "TIKTOK_TOKEN_THICH_SU_VIET": "tokens/tiktok_token_thich_su_viet.json",
           }
           for env_name, dest in mapping.items():
               val = (os.getenv(env_name) or "").strip()
